@@ -21,7 +21,7 @@ Signed-off-by: coolsnowwolf <coolsnowwolf@gmail.com>
  #include <net/netfilter/nf_conntrack.h>
  #include <net/netfilter/nf_conntrack_core.h>
  #include <net/netfilter/nf_conntrack_expect.h>
-@@ -705,7 +706,7 @@
+@@ -705,7 +706,7 @@ static size_t ctnetlink_nlmsg_size(const
  
  static int
  #ifdef CONFIG_NF_CONNTRACK_CHAIN_EVENTS
@@ -30,7 +30,7 @@ Signed-off-by: coolsnowwolf <coolsnowwolf@gmail.com>
  #else
  ctnetlink_conntrack_event(unsigned int events, struct nf_ct_event *item)
  #endif
-@@ -3775,9 +3776,27 @@
+@@ -3775,9 +3776,27 @@ static int ctnetlink_stat_exp_cpu(struct
  
  #ifdef CONFIG_NF_CONNTRACK_EVENTS
  #ifdef CONFIG_NF_CONNTRACK_CHAIN_EVENTS
@@ -60,7 +60,7 @@ Signed-off-by: coolsnowwolf <coolsnowwolf@gmail.com>
  #else
  static struct nf_ct_event_notifier ctnl_notifier = {
  	.fcn = ctnetlink_conntrack_event,
-@@ -3844,7 +3863,12 @@
+@@ -3844,7 +3863,12 @@ static int __net_init ctnetlink_net_init
  #ifdef CONFIG_NF_CONNTRACK_EVENTS
  	int ret;
  
@@ -73,7 +73,7 @@ Signed-off-by: coolsnowwolf <coolsnowwolf@gmail.com>
  	if (ret < 0) {
  		pr_err("ctnetlink_init: cannot register notifier.\n");
  		goto err_out;
-@@ -3860,7 +3884,11 @@
+@@ -3860,7 +3884,11 @@ static int __net_init ctnetlink_net_init
  
  #ifdef CONFIG_NF_CONNTRACK_EVENTS
  err_unreg_notifier:
@@ -85,7 +85,7 @@ Signed-off-by: coolsnowwolf <coolsnowwolf@gmail.com>
  err_out:
  	return ret;
  #endif
-@@ -3870,8 +3898,12 @@
+@@ -3870,8 +3898,12 @@ static void ctnetlink_net_exit(struct ne
  {
  #ifdef CONFIG_NF_CONNTRACK_EVENTS
  	nf_ct_expect_unregister_notifier(net, &ctnl_notifier_exp);
@@ -98,7 +98,7 @@ Signed-off-by: coolsnowwolf <coolsnowwolf@gmail.com>
  }
  
  static void __net_exit ctnetlink_net_exit_batch(struct list_head *net_exit_list)
-@@ -3886,6 +3918,10 @@
+@@ -3886,6 +3918,10 @@ static void __net_exit ctnetlink_net_exi
  }
  
  static struct pernet_operations ctnetlink_net_ops = {
