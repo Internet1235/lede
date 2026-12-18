@@ -1,0 +1,59 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Bind dynamically created mac80211 WLAN bridge ports (phy*-ap*, wlan*) into
+# firewall4 flowtable `ft` when enabled and distribute PCIe Wi-Fi (dual-HIF
+# MT7915/MT7916 across 2 CPU cores; single-HIF / ath12k on CPU1) and WOE IRQs.
+
+[ "$ACTION" = "add" ] || exit 0
+
+case "$INTERFACE" in
+phy[0-9]*-ap[0-9]*|phy[0-9]*-sta[0-9]*|wlan[0-9]*)
+	;;
+*)
+	exit 0
+	;;
+esac
+
+if [ -r /usr/share/zx279133/wifi-affinity.sh ]; then
+	. /usr/share/zx279133/wifi-affinity.sh
+else
+	zte_wifi_tune_irqs() { :; }
+fi
+
+zte_wifi_tune_irqs
+
+(
+	LOCK="/tmp/zte-wifi-fw4.lock"
+	REARM="/tmp/zte-wifi-fw4.rearm"
+	: > "$REARM" 2>/dev/null || true
+	mkdir "$LOCK" 2>/dev/null || exit 0
+	trap 'rmdir "$LOCK" 2>/dev/null' EXIT INT TERM
+	need_repin=0
+	while :; do
+		sleep 4
+		rm -f "$REARM" 2>/dev/null
+		zte_wifi_tune_irqs
+		if [ -x /sbin/fw4 ] && \
+		   [ "$(uci -q get firewall.@defaults[0].flow_offloading || echo 0)" = "1" ]; then
+			if /etc/init.d/firewall enabled 2>/dev/null; then
+				fw4 reload >/dev/null 2>&1
+				need_repin=1
+			fi
+		fi
+		[ -f "$REARM" ] && continue
+		rmdir "$LOCK" 2>/dev/null
+		trap - EXIT INT TERM
+		if [ -f "$REARM" ] && mkdir "$LOCK" 2>/dev/null; then
+			trap 'rmdir "$LOCK" 2>/dev/null' EXIT INT TERM
+			continue
+		fi
+		break
+	done
+	if [ "$need_repin" = "1" ]; then
+		# Re-pin after procd's 1 s firewall->packet_steering trigger settles
+		sleep 2
+		zte_wifi_tune_irqs
+	fi
+) >/dev/null 2>&1 &
+
+exit 0

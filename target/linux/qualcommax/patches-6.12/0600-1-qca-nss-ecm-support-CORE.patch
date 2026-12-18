@@ -1,6 +1,6 @@
 --- a/include/linux/if_bridge.h
 +++ b/include/linux/if_bridge.h
-@@ -69,6 +69,9 @@
+@@ -98,6 +98,9 @@
  void brioctl_set(int (*hook)(struct net *net, unsigned int cmd,
  			     void __user *uarg));
  int br_ioctl_call(struct net *net, unsigned int cmd, void __user *uarg);
@@ -10,7 +10,7 @@
  
  extern void br_dev_update_stats(struct net_device *dev,
  				struct rtnl_link_stats64 *nlstats);
-@@ -214,4 +217,42 @@
+@@ -243,4 +246,42 @@
  }
  #endif
  
@@ -81,7 +81,7 @@
  	return false;
 --- a/include/linux/netdevice.h
 +++ b/include/linux/netdevice.h
-@@ -2957,6 +2957,10 @@
+@@ -2962,6 +2962,10 @@
  	NETDEV_OFFLOAD_XSTATS_REPORT_USED,
  	NETDEV_OFFLOAD_XSTATS_REPORT_DELTA,
  	NETDEV_XDP_FEAT_CHANGE,
@@ -136,7 +136,7 @@
  	struct neigh_table *tbl;
 --- a/include/net/route.h
 +++ b/include/net/route.h
-@@ -246,6 +246,11 @@
+@@ -245,6 +245,11 @@
  			    unsigned int flags, u16 type, bool noxfrm);
  struct rtable *rt_dst_clone(struct net_device *dev, struct rtable *rt);
  
@@ -150,7 +150,7 @@
  void fib_del_ifaddr(struct in_ifaddr *, struct in_ifaddr *);
 --- a/net/bridge/br_private.h
 +++ b/net/bridge/br_private.h
-@@ -2317,4 +2317,6 @@
+@@ -2329,4 +2329,6 @@
  		       u16 vid, struct net_bridge_port *p, struct nd_msg *msg);
  struct nd_msg *br_is_nd_neigh_msg(struct sk_buff *skb, struct nd_msg *m);
  bool br_is_neigh_suppress_enabled(const struct net_bridge_port *p, u16 vid);
@@ -584,7 +584,7 @@
  }
 --- a/net/ipv4/fib_trie.c
 +++ b/net/ipv4/fib_trie.c
-@@ -1194,6 +1194,9 @@
+@@ -1197,6 +1197,9 @@
  static void fib_remove_alias(struct trie *t, struct key_vector *tp,
  			     struct key_vector *l, struct fib_alias *old);
  
@@ -594,7 +594,7 @@
  /* Caller must hold RTNL. */
  int fib_table_insert(struct net *net, struct fib_table *tb,
  		     struct fib_config *cfg, struct netlink_ext_ack *extack)
-@@ -1384,6 +1387,9 @@
+@@ -1387,6 +1390,9 @@
  	rtmsg_fib(RTM_NEWROUTE, htonl(key), new_fa, plen, new_fa->tb_id,
  		  &cfg->fc_nlinfo, nlflags);
  succeeded:
@@ -604,7 +604,7 @@
  	return 0;
  
  out_remove_new_fa:
-@@ -1752,6 +1758,9 @@
+@@ -1757,6 +1763,9 @@
  	if (READ_ONCE(fa_to_delete->fa_state) & FA_S_ACCESSED)
  		rt_cache_flush(cfg->fc_nlinfo.nl_net);
  
@@ -614,7 +614,7 @@
  	fib_release_info(fa_to_delete->fa_info);
  	alias_free_mem_rcu(fa_to_delete);
  	return 0;
-@@ -2389,6 +2398,20 @@
+@@ -2398,6 +2407,20 @@
  					   0, SLAB_PANIC | SLAB_ACCOUNT, NULL);
  }
  
@@ -657,7 +657,7 @@
  static inline const void *choose_neigh_daddr(const struct in6_addr *p,
  					     struct sk_buff *skb,
  					     const void *daddr)
-@@ -3937,6 +3940,10 @@
+@@ -3914,6 +3917,10 @@
  		return PTR_ERR(rt);
  
  	err = __ip6_ins_rt(rt, &cfg->fc_nlinfo, extack);
@@ -668,7 +668,7 @@
  	fib6_info_release(rt);
  
  	return err;
-@@ -3958,6 +3965,9 @@
+@@ -3935,6 +3942,9 @@
  	err = fib6_del(rt, info);
  	spin_unlock_bh(&table->tb6_lock);
  
@@ -678,7 +678,7 @@
  out:
  	fib6_info_release(rt);
  	return err;
-@@ -6436,6 +6446,20 @@
+@@ -6418,6 +6428,20 @@
  	return NOTIFY_OK;
  }
  

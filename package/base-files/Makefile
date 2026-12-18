@@ -40,13 +40,13 @@ define Package/base-files
   SECTION:=base
   CATEGORY:=Base system
   DEPENDS:= \
-	+netifd +libc +jsonfilter +SIGNED_PACKAGES:usign +SIGNED_PACKAGES:openwrt-keyring \
+	+netifd +libc +jsonfilter +SIGNED_PACKAGES:usign +(USE_APK||SIGNED_PACKAGES):openwrt-keyring \
 	+NAND_SUPPORT:ubi-utils +fstools +fwtool \
 	+SELINUX:procd-selinux +!SELINUX:procd +USE_SECCOMP:procd-seccomp \
 	+SELINUX:busybox-selinux +!SELINUX:busybox
   TITLE:=Base filesystem for LEDE
   URL:=http://openwrt.org/
-  VERSION:=$(PKG_RELEASE)-$(REVISION)
+  VERSION:=$(if $(CONFIG_USE_APK),$(subst -,~,$(patsubst r%,%,$(REVISION)))-r$(PKG_RELEASE),$(PKG_RELEASE)-$(REVISION))
 endef
 
 define Package/base-files/conffiles
