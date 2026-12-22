@@ -1,8 +1,8 @@
 config ecm 'global'
 	option acceleration_engine 'auto'
+	option accel_delay_pkts '24'
 
 config general
-	option enable_bridge_filtering	'1'
 	option disable_offloads '0'
 	option disable_flow_control '0'
 	option disable_interrupt_moderation '0'

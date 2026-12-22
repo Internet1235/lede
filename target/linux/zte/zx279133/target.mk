@@ -1,6 +1,6 @@
 ARCH:=aarch64
 SUBTARGET:=zx279133
-BOARDNAME:=ZX279133 based boards
+BOARDNAME:=ZX279133 / ZX279132 based boards
 CPU_TYPE:=cortex-a53
 KERNELNAME:=Image dtbs
 
@@ -25,6 +25,7 @@ DEFAULT_PACKAGES += \
 DEFAULT_PACKAGES += \
 	kmod-zte-npu \
 	kmod-npu-tun \
+	kmod-tcp-bbr \
 	kmod-zte-fnoffload \
 	npu-qos sqm-npu-policy luci-app-zte-sqm luci-i18n-zte-sqm-zh-cn \
 	zte-core \

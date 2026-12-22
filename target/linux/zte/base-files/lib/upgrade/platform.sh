@@ -52,7 +52,7 @@ zte_is_sr1010_vendor_pkg() {
 
 zte_sr1010_max_check_image() {
 	local img="$1"
-	local board cmd board_dir ktmp="/tmp/sr1010-max-kcheck.$$"
+	local board gz board_dir ktmp="/tmp/sr1010-max-kcheck.$$"
 	local kmtd kpart_sz kimg_sz rootfs_type rootfs_sz rc=0
 
 	if zte_is_sr1010_vendor_pkg "$img"; then
@@ -69,23 +69,23 @@ zte_sr1010_max_check_image() {
 	board="$(zte_board_name)"
 	nand_do_platform_check "$board" "$img" || return 1
 
-	cmd="$(identify_if_gzip "$img")cat"
-	board_dir="$($cmd < "$img" | tar tf - 2>/dev/null | grep -m 1 '^sysupgrade-.*/$')"
+	gz="$(identify_if_gzip "$img")"
+	board_dir="$(tar t${gz}f "$img" 2>/dev/null | grep -m 1 '^sysupgrade-.*/$')"
 	board_dir="${board_dir%/}"
 	if [ -z "$board_dir" ]; then
 		v "sysupgrade tar is missing sysupgrade-<board>/ directory"
 		return 1
 	fi
 
-	rootfs_sz="$( ($cmd < "$img" | tar xOf - "$board_dir/root" | wc -c) 2>/dev/null )"
-	rootfs_type="$(identify_tar "$img" "$cmd" "$board_dir/root")"
+	rootfs_sz="$( (tar xO${gz}f "$img" "$board_dir/root" | wc -c) 2>/dev/null )"
+	rootfs_type="$(identify_tar "$img" "$board_dir/root" "$gz")"
 	if [ -z "$rootfs_sz" ] || [ "$((rootfs_sz))" -le 0 ] || \
 	   [ "$rootfs_type" != "squashfs" -a "$rootfs_type" != "ubifs" ]; then
 		v "sysupgrade tar is missing a valid rootfs image in $board_dir/root (type=${rootfs_type:-none})"
 		return 1
 	fi
 
-	if ! $cmd < "$img" | tar xOf - "$board_dir/kernel" > "$ktmp" 2>/dev/null || [ ! -s "$ktmp" ]; then
+	if ! tar xO${gz}f "$img" "$board_dir/kernel" > "$ktmp" 2>/dev/null || [ ! -s "$ktmp" ]; then
 		rm -f "$ktmp"
 		v "sysupgrade tar is missing $board_dir/kernel"
 		return 1
@@ -112,7 +112,7 @@ zte_sr1010_max_check_image() {
 
 zte_sr1010_max_do_upgrade() {
 	local img="$1"
-	local kmtd kdev cmd board_dir ktmp="/tmp/sr1010-max-kernel.bin"
+	local kmtd kdev gz board_dir ktmp="/tmp/sr1010-max-kernel.bin"
 	local kpart_sz kimg_sz rootfs_type rootfs_sz
 
 	if zte_is_sr1010_vendor_pkg "$img"; then
@@ -136,21 +136,21 @@ zte_sr1010_max_do_upgrade() {
 		return 1
 	}
 
-	cmd="$(identify_if_gzip "$img")cat"
-	nand_verify_tar_file "$img" "$cmd" || {
+	gz="$(identify_if_gzip "$img")"
+	nand_verify_tar_file "$img" "$gz" || {
 		v "sysupgrade tar integrity check failed; flash untouched"
 		return 1
 	}
 
-	board_dir="$($cmd < "$img" | tar tf - 2>/dev/null | grep -m 1 '^sysupgrade-.*/$')"
+	board_dir="$(tar t${gz}f "$img" 2>/dev/null | grep -m 1 '^sysupgrade-.*/$')"
 	board_dir="${board_dir%/}"
 	[ -n "$board_dir" ] || {
 		v "sysupgrade tar is missing board directory; flash untouched"
 		return 1
 	}
 
-	rootfs_sz="$( ($cmd < "$img" | tar xOf - "$board_dir/root" | wc -c) 2>/dev/null )"
-	rootfs_type="$(identify_tar "$img" "$cmd" "$board_dir/root")"
+	rootfs_sz="$( (tar xO${gz}f "$img" "$board_dir/root" | wc -c) 2>/dev/null )"
+	rootfs_type="$(identify_tar "$img" "$board_dir/root" "$gz")"
 	if [ -z "$rootfs_sz" ] || [ "$((rootfs_sz))" -le 0 ] || \
 	   [ "$rootfs_type" != "squashfs" -a "$rootfs_type" != "ubifs" ]; then
 		v "sysupgrade tar has missing or invalid $board_dir/root (type=${rootfs_type:-none}); flash untouched"
@@ -158,7 +158,7 @@ zte_sr1010_max_do_upgrade() {
 	fi
 
 	rm -f "$ktmp"
-	if ! $cmd < "$img" | tar xOf - "$board_dir/kernel" > "$ktmp" || [ ! -s "$ktmp" ]; then
+	if ! tar xO${gz}f "$img" "$board_dir/kernel" > "$ktmp" || [ ! -s "$ktmp" ]; then
 		rm -f "$ktmp"
 		v "failed to extract $board_dir/kernel from sysupgrade tar; flash untouched"
 		return 1
@@ -196,9 +196,9 @@ zte_sr1010_max_do_upgrade() {
 
 zte_onu_check_kernel_slot() {
 	local img="$1"
-	local img_size magic flag0 flag1 fit_total_sz fit_sz aligned_fit
+	local img_size magic flag0 flag1 flag_dcmg150 fit_total_sz fit_sz aligned_fit
 	local fit_ofs fit_magic rootfs_ofs total_sz rootfs_sz
-	local mtd_idx erasesz part_sz max_sz
+	local mtd_idx erasesz part_sz max_sz board
 
 	[ -f "$img" ] || {
 		v "ZTE ONU kernel-slot file not found: $img"
@@ -228,10 +228,22 @@ zte_onu_check_kernel_slot() {
 	rootfs_sz="$(zte_le32 "$img" 27)" || return 1
 	flag1="$(zte_le32 "$img" 67)" || return 1
 
-	[ "$flag0" -eq 1 ] && [ "$flag1" -eq 1 ] || {
-		v "invalid ZTE ONU kernel-slot header flags ($flag0/$flag1)"
+	[ "$flag0" -eq 1 ] || {
+		v "invalid ZTE ONU kernel-slot primary header flag ($flag0)"
 		return 1
 	}
+
+	board="$(zte_board_name)"
+	if [ "$board" = "cmdc,dcmg150" ]; then
+		flag_dcmg150="$(zte_le32 "$img" 83)" || return 1
+		if [ "$flag_dcmg150" -ne 1 ] || [ "$flag1" -ne 0 ]; then
+			v "invalid DCMG150 kernel-slot header flags (0x10c=$flag1 0x14c=$flag_dcmg150)"
+			return 1
+		fi
+	elif [ "$flag1" -ne 1 ]; then
+		v "invalid ZTE ONU kernel-slot header flags ($flag0/$flag1)"
+		return 1
+	fi
 
 	[ "$fit_ofs" -eq 480 ] || {
 		v "invalid ZTE ONU FIT header offset ($fit_ofs)"
@@ -290,7 +302,7 @@ zte_onu_check_kernel_slot() {
 
 zte_zxboot_ubi_check_image() {
 	local img="$1"
-	local board cmd board_dir ktmp="/tmp/zxboot-kcheck.$$"
+	local board gz board_dir ktmp="/tmp/zxboot-kcheck.$$"
 	local rootfs_sz rootfs_type rc=0
 
 	if [ -z "$(find_mtd_index kernel1)" ] || [ -z "$(find_mtd_index ubi)" ]; then
@@ -301,23 +313,23 @@ zte_zxboot_ubi_check_image() {
 	board="$(zte_board_name)"
 	nand_do_platform_check "$board" "$img" || return 1
 
-	cmd="$(identify_if_gzip "$img")cat"
-	board_dir="$($cmd < "$img" | tar tf - 2>/dev/null | grep -m 1 '^sysupgrade-.*/$')"
+	gz="$(identify_if_gzip "$img")"
+	board_dir="$(tar t${gz}f "$img" 2>/dev/null | grep -m 1 '^sysupgrade-.*/$')"
 	board_dir="${board_dir%/}"
 	if [ -z "$board_dir" ]; then
 		v "sysupgrade tar is missing sysupgrade-<board>/ directory"
 		return 1
 	fi
 
-	rootfs_sz="$( ($cmd < "$img" | tar xOf - "$board_dir/root" | wc -c) 2>/dev/null )"
-	rootfs_type="$(identify_tar "$img" "$cmd" "$board_dir/root")"
+	rootfs_sz="$( (tar xO${gz}f "$img" "$board_dir/root" | wc -c) 2>/dev/null )"
+	rootfs_type="$(identify_tar "$img" "$board_dir/root" "$gz")"
 	if [ -z "$rootfs_sz" ] || [ "$((rootfs_sz))" -le 0 ] || \
 	   [ "$rootfs_type" != "squashfs" -a "$rootfs_type" != "ubifs" ]; then
 		v "sysupgrade tar is missing a valid rootfs image in $board_dir/root (type=${rootfs_type:-none})"
 		return 1
 	fi
 
-	if ! $cmd < "$img" | tar xOf - "$board_dir/kernel" > "$ktmp" 2>/dev/null || [ ! -s "$ktmp" ]; then
+	if ! tar xO${gz}f "$img" "$board_dir/kernel" > "$ktmp" 2>/dev/null || [ ! -s "$ktmp" ]; then
 		rm -f "$ktmp"
 		v "sysupgrade tar is missing $board_dir/kernel"
 		return 1
@@ -330,7 +342,7 @@ zte_zxboot_ubi_check_image() {
 
 zte_zxboot_ubi_do_upgrade() {
 	local img="$1"
-	local kmtd kdev cmd board_dir ktmp="/tmp/zxboot-kernel1.bin"
+	local kmtd kdev gz board_dir ktmp="/tmp/zxboot-kernel1.bin"
 	local rootfs_sz rootfs_type
 
 	kmtd="$(find_mtd_index kernel1)"
@@ -349,21 +361,21 @@ zte_zxboot_ubi_do_upgrade() {
 		return 1
 	}
 
-	cmd="$(identify_if_gzip "$img")cat"
-	nand_verify_tar_file "$img" "$cmd" || {
+	gz="$(identify_if_gzip "$img")"
+	nand_verify_tar_file "$img" "$gz" || {
 		v "sysupgrade tar integrity check failed; flash untouched"
 		return 1
 	}
 
-	board_dir="$($cmd < "$img" | tar tf - 2>/dev/null | grep -m 1 '^sysupgrade-.*/$')"
+	board_dir="$(tar t${gz}f "$img" 2>/dev/null | grep -m 1 '^sysupgrade-.*/$')"
 	board_dir="${board_dir%/}"
 	[ -n "$board_dir" ] || {
 		v "sysupgrade tar is missing board directory; flash untouched"
 		return 1
 	}
 
-	rootfs_sz="$( ($cmd < "$img" | tar xOf - "$board_dir/root" | wc -c) 2>/dev/null )"
-	rootfs_type="$(identify_tar "$img" "$cmd" "$board_dir/root")"
+	rootfs_sz="$( (tar xO${gz}f "$img" "$board_dir/root" | wc -c) 2>/dev/null )"
+	rootfs_type="$(identify_tar "$img" "$board_dir/root" "$gz")"
 	if [ -z "$rootfs_sz" ] || [ "$((rootfs_sz))" -le 0 ] || \
 	   [ "$rootfs_type" != "squashfs" -a "$rootfs_type" != "ubifs" ]; then
 		v "sysupgrade tar has missing or invalid $board_dir/root (type=${rootfs_type:-none}); flash untouched"
@@ -371,7 +383,7 @@ zte_zxboot_ubi_do_upgrade() {
 	fi
 
 	rm -f "$ktmp"
-	if ! $cmd < "$img" | tar xOf - "$board_dir/kernel" > "$ktmp" || [ ! -s "$ktmp" ]; then
+	if ! tar xO${gz}f "$img" "$board_dir/kernel" > "$ktmp" || [ ! -s "$ktmp" ]; then
 		rm -f "$ktmp"
 		v "failed to extract $board_dir/kernel from sysupgrade tar; flash untouched"
 		return 1
@@ -740,7 +752,7 @@ zte_shared_ubi_prepare_overlay() {
 
 zte_dual_ubi_check_image() {
 	local img="$1"
-	local board kmtd rmtd rdata cmd board_dir kmagic rmagic ksz rsz kpart_sz rpart_sz
+	local board kmtd rmtd rdata gz board_dir kmagic rmagic ksz rsz kpart_sz rpart_sz
 
 	if zte_is_sr1010_vendor_pkg "$img"; then
 		v "refusing legacy 0x99999999 vendor image on Syzygy UBI layout"
@@ -766,26 +778,26 @@ zte_dual_ubi_check_image() {
 	board="$(zte_dual_ubi_norm_board "$(zte_board_name)")"
 	nand_do_platform_check "$board" "$img" || return 1
 
-	cmd="$(identify_if_gzip "$img")cat"
-	nand_verify_tar_file "$img" "$cmd" || {
+	gz="$(identify_if_gzip "$img")"
+	nand_verify_tar_file "$img" "$gz" || {
 		v "invalid sysupgrade tar archive"
 		return 1
 	}
 
-	board_dir="$($cmd < "$img" | tar tf - 2>/dev/null | grep -m 1 '^sysupgrade-.*/$')"
+	board_dir="$(tar t${gz}f "$img" 2>/dev/null | grep -m 1 '^sysupgrade-.*/$')"
 	board_dir="${board_dir%/}"
 	if [ -z "$board_dir" ]; then
 		v "sysupgrade tar is missing sysupgrade-<board>/ directory"
 		return 1
 	fi
 
-	kmagic="$($cmd < "$img" | tar xOf - "$board_dir/kernel" 2>/dev/null | dd bs=4 count=1 2>/dev/null | hexdump -v -n 4 -e '1/1 "%02x"')"
+	kmagic="$(tar xO${gz}f "$img" "$board_dir/kernel" 2>/dev/null | dd bs=4 count=1 2>/dev/null | hexdump -v -n 4 -e '1/1 "%02x"')"
 	if [ "$kmagic" != "d00dfeed" ]; then
 		v "invalid FIT magic in $board_dir/kernel (${kmagic:-missing})"
 		return 1
 	fi
 
-	ksz="$( ($cmd < "$img" | tar xOf - "$board_dir/kernel" | wc -c) 2>/dev/null )"
+	ksz="$( (tar xO${gz}f "$img" "$board_dir/kernel" | wc -c) 2>/dev/null )"
 	[ -n "$ksz" ] && [ "$((ksz))" -ge 4096 ] || {
 		v "missing or truncated $board_dir/kernel"
 		return 1
@@ -798,13 +810,13 @@ zte_dual_ubi_check_image() {
 		fi
 	fi
 
-	rmagic="$($cmd < "$img" | tar xOf - "$board_dir/root" 2>/dev/null | dd bs=4 count=1 2>/dev/null | hexdump -v -n 4 -e '1/1 "%02x"')"
+	rmagic="$(tar xO${gz}f "$img" "$board_dir/root" 2>/dev/null | dd bs=4 count=1 2>/dev/null | hexdump -v -n 4 -e '1/1 "%02x"')"
 	if [ "$rmagic" != "55424923" ] && [ "$rmagic" != "68737173" ]; then
 		v "unsupported rootfs magic in $board_dir/root (${rmagic:-missing}; expected UBI# or hsqs)"
 		return 1
 	fi
 
-	rsz="$( ($cmd < "$img" | tar xOf - "$board_dir/root" | wc -c) 2>/dev/null )"
+	rsz="$( (tar xO${gz}f "$img" "$board_dir/root" | wc -c) 2>/dev/null )"
 	[ -n "$rsz" ] && [ "$((rsz))" -ge 4096 ] || {
 		v "missing or truncated $board_dir/root"
 		return 1
@@ -847,7 +859,7 @@ zte_dual_ubi_detach_mtd() {
 
 zte_dual_ubi_do_upgrade() {
 	local img="$1"
-	local board kmtd rmtd rdata shared_ubi=0 kdev rdev cmd board_dir kmagic rmagic ksz rsz kpart_sz rpart_sz
+	local board kmtd rmtd rdata shared_ubi=0 kdev rdev gz board_dir kmagic rmagic ksz rsz kpart_sz rpart_sz
 	local ubidev rvol
 	local ktmp="/tmp/dual-ubi-kernel.bin"
 
@@ -884,13 +896,13 @@ zte_dual_ubi_do_upgrade() {
 		return 1
 	}
 
-	cmd="$(identify_if_gzip "$img")cat"
-	nand_verify_tar_file "$img" "$cmd" || {
+	gz="$(identify_if_gzip "$img")"
+	nand_verify_tar_file "$img" "$gz" || {
 		v "sysupgrade tar integrity check failed; flash untouched"
 		return 1
 	}
 
-	board_dir="$($cmd < "$img" | tar tf - 2>/dev/null | grep -m 1 '^sysupgrade-.*/$')"
+	board_dir="$(tar t${gz}f "$img" 2>/dev/null | grep -m 1 '^sysupgrade-.*/$')"
 	board_dir="${board_dir%/}"
 	[ -n "$board_dir" ] || {
 		v "sysupgrade tar is missing board directory; flash untouched"
@@ -900,8 +912,8 @@ zte_dual_ubi_do_upgrade() {
 	# Pre-verify rootfs stream magic & length WITHOUT staging a 60..104 MiB
 	# file into /tmp alongside the uploaded sysupgrade.bin (~184 MiB tmpfs
 	# limit on 512 MiB ZX279132 boards).
-	rmagic="$($cmd < "$img" | tar xOf - "$board_dir/root" 2>/dev/null | dd bs=4 count=1 2>/dev/null | hexdump -v -n 4 -e '1/1 "%02x"')"
-	rsz="$( ($cmd < "$img" | tar xOf - "$board_dir/root" | wc -c) 2>/dev/null )"
+	rmagic="$(tar xO${gz}f "$img" "$board_dir/root" 2>/dev/null | dd bs=4 count=1 2>/dev/null | hexdump -v -n 4 -e '1/1 "%02x"')"
+	rsz="$( (tar xO${gz}f "$img" "$board_dir/root" | wc -c) 2>/dev/null )"
 	if [ "$rmagic" != "55424923" ] && [ "$rmagic" != "68737173" ]; then
 		v "invalid rootfs payload magic (${rmagic:-missing}); flash untouched"
 		return 1
@@ -919,7 +931,7 @@ zte_dual_ubi_do_upgrade() {
 	fi
 
 	rm -f "$ktmp"
-	if ! $cmd < "$img" | tar xOf - "$board_dir/kernel" > "$ktmp" || [ ! -s "$ktmp" ]; then
+	if ! tar xO${gz}f "$img" "$board_dir/kernel" > "$ktmp" || [ ! -s "$ktmp" ]; then
 		rm -f "$ktmp"
 		v "failed to extract $board_dir/kernel; flash untouched"
 		return 1
@@ -964,9 +976,9 @@ zte_dual_ubi_do_upgrade() {
 
 	if [ "$rmagic" = "55424923" ]; then
 		v "Streaming single-volume UBI# rootfs ($rsz bytes) to $rdev..."
-		if ! ( $cmd < "$img" | tar xOf - "$board_dir/root" | ubiformat "$rdev" -S "$((rsz))" -y -f - ); then
+		if ! ( tar xO${gz}f "$img" "$board_dir/root" | ubiformat "$rdev" -S "$((rsz))" -y -f - ); then
 			flash_erase "$rdev" 0 0 >/dev/null 2>&1 || true
-			if ! ( $cmd < "$img" | tar xOf - "$board_dir/root" | ubiformat "$rdev" -S "$((rsz))" -y -f - ); then
+			if ! ( tar xO${gz}f "$img" "$board_dir/root" | ubiformat "$rdev" -S "$((rsz))" -y -f - ); then
 				v "failed to stream ubiformat $rdev with UBI# rootfs"
 				return 1
 			fi
@@ -995,7 +1007,7 @@ zte_dual_ubi_do_upgrade() {
 			return 1
 		fi
 		rvol="$(zte_find_ubi_vol "$ubidev" rootfs)"
-		if [ -z "$rvol" ] || ! ( $cmd < "$img" | tar xOf - "$board_dir/root" | ubiupdatevol "/dev/$rvol" -s "$((rsz))" - ); then
+		if [ -z "$rvol" ] || ! ( tar xO${gz}f "$img" "$board_dir/root" | ubiupdatevol "/dev/$rvol" -s "$((rsz))" - ); then
 			v "failed to stream SquashFS into rootfs UBI volume on $rdev"
 			return 1
 		fi
@@ -1315,6 +1327,76 @@ zte_g100s_do_upgrade() {
 	return 0
 }
 
+zte_pure_ubi_check_image() {
+	local img="$1"
+	local ubi gz board_dir kmagic ksz rtype rsz part_sz
+
+	if zte_is_sr1010_vendor_pkg "$img"; then
+		v "refusing legacy 0x99999999 vendor image on pure-UBI layout"
+		return 1
+	fi
+
+	if zte_tar_root_is_ubi "$img"; then
+		v "refusing raw UBI# rootfs tar on pure-UBI layout"
+		return 1
+	fi
+
+	ubi="$(find_mtd_index ubi)"
+	if [ -z "$ubi" ] || ! zte_mtd_is_writeable "$ubi"; then
+		v "flash upgrade disabled: ubi MTD partition missing or read-only"
+		return 1
+	fi
+
+	CI_KERNPART="kernel"
+	CI_UBIPART="ubi"
+	CI_ROOTPART="rootfs"
+	nand_do_platform_check "$(zte_board_name)" "$img" || return 1
+
+	gz="$(identify_if_gzip "$img")"
+	nand_verify_tar_file "$img" "$gz" || {
+		v "pure-UBI layout requires a valid sysupgrade tar archive (raw FIT/initramfs refused)"
+		return 1
+	}
+
+	board_dir="$(tar t${gz}f "$img" 2>/dev/null | grep -m 1 '^sysupgrade-.*/$')"
+	board_dir="${board_dir%/}"
+	if [ -z "$board_dir" ]; then
+		v "sysupgrade tar is missing sysupgrade-<board>/ directory"
+		return 1
+	fi
+
+	kmagic="$(get_magic_long_tar "$img" "$board_dir/kernel" "$gz")"
+	if [ "$kmagic" != "d00dfeed" ]; then
+		v "invalid FIT magic in $board_dir/kernel (${kmagic:-missing})"
+		return 1
+	fi
+
+	ksz="$( (tar xO${gz}f "$img" "$board_dir/kernel" | wc -c) 2>/dev/null )"
+	[ -n "$ksz" ] && [ "$((ksz))" -ge 4096 ] || {
+		v "missing or truncated $board_dir/kernel"
+		return 1
+	}
+
+	rtype="$(identify_tar "$img" "$board_dir/root" "$gz")"
+	rsz="$( (tar xO${gz}f "$img" "$board_dir/root" | wc -c) 2>/dev/null )"
+	if [ -z "$rsz" ] || [ "$((rsz))" -lt 4096 ] || \
+	   [ "$rtype" != "squashfs" -a "$rtype" != "ubifs" ]; then
+		v "sysupgrade tar is missing a valid rootfs image in $board_dir/root (type=${rtype:-none})"
+		return 1
+	fi
+
+	if [ -r "/sys/class/mtd/mtd${ubi}/size" ]; then
+		part_sz="$(cat "/sys/class/mtd/mtd${ubi}/size" 2>/dev/null)"
+		if [ -n "$part_sz" ] && [ "$((part_sz))" -gt 8388608 ] && \
+		   [ "$((ksz + rsz))" -gt "$((part_sz - 8388608))" ]; then
+			v "combined kernel+rootfs ($((ksz + rsz)) bytes) exceeds safe pure-UBI budget ($((part_sz - 8388608)) bytes)"
+			return 1
+		fi
+	fi
+
+	return 0
+}
+
 platform_check_image() {
 	local k1 k ubi rfs rdata
 	case "$(zte_board_name)" in
@@ -1323,6 +1405,12 @@ platform_check_image() {
 			;;
 		zte,zx279133-sr1010)
 			zte-fwslot check "$1"
+			;;
+		zte,zx279133-sr7420)
+			zte-fwslot check "$1" || return 1
+			if ! zte-fwslot slot >/dev/null 2>&1; then
+				v "warning: the running firmware slot cannot be determined; sysupgrade will assume slot 1 when flashing"
+			fi
 			;;
 		zte,zx279133-sr1010-max)
 			zte_sr1010_max_check_image "$1"
@@ -1367,10 +1455,13 @@ platform_check_image() {
 					return 1
 				fi
 				zte_dual_ubi_check_image "$1"
+			elif [ -n "$ubi" ] && [ -n "$(zte_find_ubi "$ubi")" ] && \
+			     [ -n "$(zte_find_ubi_vol "$(zte_find_ubi "$ubi")" kernel)" ]; then
+				zte_pure_ubi_check_image "$1"
 			elif command -v zte-fwslot >/dev/null 2>&1; then
 				zte-fwslot check "$1"
 			else
-				v "unsupported ZTE board layout (no kernel1, kernel+ubi, kernel+rootfs+rootfs_data, or zte-fwslot)"
+				v "unsupported ZTE board layout (no kernel1, kernel+ubi, kernel+rootfs+rootfs_data, unified ubi, or zte-fwslot)"
 				return 1
 			fi
 			;;
@@ -1389,6 +1480,32 @@ platform_do_upgrade() {
 				return 1
 			}
 			zte_plugin_reset_overlay
+			;;
+		zte,zx279133-sr7420)
+			# One vendor-format file, consumed by both the vendor
+			# fw_flashing (from slot A) and sysupgrade (here).  The
+			# running slot is rewritten in place; zte-fwslot erases
+			# the version header block first, so a failure or power
+			# cut leaves slot B invalid and cspboot boots A.
+			zte-fwslot check "$1" || {
+				v "SR7420 image verification failed; flash untouched"
+				return 1
+			}
+			v "Flashing the SR7420 running firmware slot..."
+			if zte-fwslot slot >/dev/null 2>&1; then
+				zte-fwslot flash-current "$1" || {
+					v "SR7420 slot write failed; if the write had started, the slot header was invalidated and the other firmware slot boots instead"
+					return 1
+				}
+			else
+				v "Running slot unknown; assuming slot 1 (B), the slot our firmware is installed in"
+				zte-fwslot -s 1 flash-current "$1" || {
+					v "SR7420 slot write failed; if the write had started, the slot header was invalidated and the other firmware slot boots instead"
+					return 1
+				}
+			fi
+			v "The new image is on trial: the preinit guard falls back to the other slot on the next reset unless the boot is confirmed after the system is up."
+			sync
 			;;
 		zte,zx279133-sr1010-max)
 			zte_sr1010_max_do_upgrade "$1"
@@ -1445,6 +1562,16 @@ platform_do_upgrade() {
 					v "ZTE dual-UBI firmware flash failed"
 					return 1
 				}
+			elif [ -n "$ubi" ] && [ -n "$(zte_find_ubi "$ubi")" ] && \
+			     [ -n "$(zte_find_ubi_vol "$(zte_find_ubi "$ubi")" kernel)" ]; then
+				if ! zte_mtd_is_writeable "$ubi"; then
+					v "flash upgrade disabled: ubi (mtd${ubi}) is read-only"
+					return 1
+				fi
+				CI_KERNPART="kernel"
+				CI_UBIPART="ubi"
+				CI_ROOTPART="rootfs"
+				nand_do_upgrade "$1"
 			elif command -v zte-fwslot >/dev/null 2>&1; then
 				zte-fwslot flash "$1" || {
 					v "firmware flash failed; the running slot is unchanged"

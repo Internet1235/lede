@@ -9,8 +9,8 @@ USE_PROCD=1
 PROG="/usr/sbin/zte-iptv-omcproxy"
 STATE_DIR="/var/run/zte-iptv-omcproxy"
 NFT_INC_DIR="/var/run/zte-iptv-omcproxy"
-NFT_HOOK="/usr/share/nftables.d/chain-prepend/forward/20-zte-iptv-omcproxy.nft"
-NFT_HOOK_IN="/usr/share/nftables.d/chain-prepend/input/20-zte-iptv-omcproxy.nft"
+NFT_HOOK="/usr/share/nftables.d/chain-pre/forward/20-zte-iptv-omcproxy.nft"
+NFT_HOOK_IN="/usr/share/nftables.d/chain-pre/input/20-zte-iptv-omcproxy.nft"
 
 . /lib/functions/network.sh
 
@@ -44,10 +44,9 @@ resolve_fw4_zone() {
 }
 
 resolve_auto_uplink_net() {
-	local mcast_v mode bridge_ipoe
+	local mode bridge_ipoe
 	[ "$(uci -q get zte_iptv.main.enabled 2>/dev/null || echo 0)" = "1" ] || return 0
-	mcast_v="$(uci -q get zte_iptv.main.mcast_vlan 2>/dev/null || true)"
-	if [ -n "$mcast_v" ] && uci -q get network.zte_iptv_mcast >/dev/null 2>&1; then
+	if uci -q get network.zte_iptv_mcast >/dev/null 2>&1; then
 		printf 'zte_iptv_mcast'
 		return 0
 	fi
@@ -86,7 +85,7 @@ resolve_net_or_dev() {
 
 write_fw4_nft_hooks() {
 	local up_dev="$1" down_devs="$2" v6_scope="$3" d csv=""
-	mkdir -p /usr/share/nftables.d/chain-prepend/forward /usr/share/nftables.d/chain-prepend/input
+	mkdir -p /usr/share/nftables.d/chain-pre/forward /usr/share/nftables.d/chain-pre/input
 
 	for d in $down_devs; do
 		csv="${csv:+$csv, }\"$d\""
