@@ -1,4 +1,7 @@
 local kernel_version = luci.sys.exec("echo -n $(uname -r)")
+local has_hnat = nixio.fs.access("/sys/kernel/debug/hnat/hook_toggle")
+	or nixio.fs.access("/sys/module/mtkhnat")
+	or nixio.fs.access("/lib/modules/" .. kernel_version .. "/mtkhnat.ko")
 
 m = Map("turboacc")
 m.title	= translate("Turbo ACC Acceleration Settings")
@@ -14,22 +17,22 @@ if nixio.fs.access("/lib/modules/" .. kernel_version .. "/xt_FLOWOFFLOAD.ko") th
 sw_flow = s:option(Flag, "sw_flow", translate("Software flow offloading"))
 sw_flow.default = 0
 sw_flow.description = translate("Software based offloading for routing/NAT")
-if nixio.fs.access("/lib/modules/" .. kernel_version .. "/mtkhnat.ko") then
+if has_hnat then
 sw_flow:depends("hw_flow", 0)
 else
 sw_flow:depends("sfe_flow", 0)
 end
 end
 
-if luci.sys.call("cat /etc/openwrt_release | grep -Eq 'filogic|mt762' ") == 0 then
+if has_hnat then
+	hw_flow = s:option(Flag, "hw_flow", translate("Hardware flow offloading"))
+	hw_flow.rmempty = false
+	hw_flow.description = translate("Requires hardware NAT support. Implemented at least for mt762x")
+elseif luci.sys.call("cat /etc/openwrt_release | grep -Eq 'filogic|mt762' ") == 0 then
 hw_flow = s:option(Flag, "hw_flow", translate("Hardware flow offloading"))
 hw_flow.default = 0
 hw_flow.description = translate("Requires hardware NAT support. Implemented at least for mt762x")
-if nixio.fs.access("/lib/modules/" .. kernel_version .. "/mtkhnat.ko") then
-hw_flow:depends("sw_flow", 0)
-else
 hw_flow:depends("sw_flow", 1)
-end
 end
 
 if nixio.fs.access("/lib/modules/" .. kernel_version .. "/shortcut-fe-cm.ko")
@@ -38,7 +41,13 @@ then
 sfe_flow = s:option(Flag, "sfe_flow", translate("Shortcut-FE flow offloading"))
 sfe_flow.default = 0
 sfe_flow.description = translate("Shortcut-FE based offloading for routing/NAT")
-sfe_flow:depends("sw_flow", 0)
+if has_hnat then
+	local deps = { hw_flow = "0" }
+	if sw_flow then deps.sw_flow = "0" end
+	sfe_flow:depends(deps)
+else
+	sfe_flow:depends("sw_flow", 0)
+end
 end
 
 if nixio.fs.access("/lib/modules/" .. kernel_version .. "/tcp_bbr.ko") then

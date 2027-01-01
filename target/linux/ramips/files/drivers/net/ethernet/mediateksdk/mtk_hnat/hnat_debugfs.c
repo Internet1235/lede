@@ -2347,7 +2347,7 @@ static const struct file_operations hnat_mape_toggle_fops = {
 
 static int hnat_hook_toggle_read(struct seq_file *m, void *private)
 {
-	pr_info("value=%d, hook is %s now!\n", hook_toggle, (hook_toggle) ? "enabled" : "disabled");
+	seq_printf(m, "%d\n", hook_toggle);
 
 	return 0;
 }
@@ -2369,7 +2369,8 @@ static ssize_t hnat_hook_toggle_write(struct file *file, const char __user *buff
 
 	if (buf[0] == '1' && !hook_toggle) {
 		pr_info("hook is going to be enabled !\n");
-		hnat_enable_hook();
+		if (hnat_enable_hook())
+			return -EIO;
 
 		if (IS_PPPQ_MODE) {
 			for (id = 0; id < MAX_PPPQ_PORT_NUM; id++)
@@ -2377,7 +2378,8 @@ static ssize_t hnat_hook_toggle_write(struct file *file, const char __user *buff
 		}
 	} else if (buf[0] == '0' && hook_toggle) {
 		pr_info("hook is going to be disabled !\n");
-		hnat_disable_hook();
+		if (hnat_disable_hook())
+			return -EIO;
 
 		if (IS_PPPQ_MODE) {
 			for (id = 0; id < MAX_PPPQ_PORT_NUM; id++)
@@ -2921,7 +2923,7 @@ int hnat_init_debugfs(struct mtk_hnat *h)
 			    &hnat_setting_fops);
 	debugfs_create_file("mcast_table", 0444, root, h,
 			    &hnat_mcast_fops);
-	debugfs_create_file("hook_toggle", 0444, root, h,
+	debugfs_create_file("hook_toggle", 0644, root, h,
 			    &hnat_hook_toggle_fops);
 	debugfs_create_file("mape_toggle", 0444, root, h,
 			    &hnat_mape_toggle_fops);

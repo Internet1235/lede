@@ -13,7 +13,7 @@ function index()
 end
 
 local function fastpath_status()
-	return luci.sys.call("/etc/init.d/turboacc check_status fastpath") == 0
+	return luci.sys.exec("/etc/init.d/turboacc check_status fastpath") or ""
 end
 
 
@@ -24,9 +24,11 @@ end
 
 
 function action_status()
+	local fastpath = fastpath_status()
 	luci.http.prepare_content("application/json")
 	luci.http.write_json({
-		fastpath_state = fastpath_status(),
+		fastpath_state = fastpath ~= "",
+		fastpath_name = fastpath,
 		fullconenat_state = fullconenat_status()
 	})
 end
