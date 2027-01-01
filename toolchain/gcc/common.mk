@@ -24,10 +24,19 @@ PKG_NAME:=gcc
 GCC_VERSION:=$(call qstrip,$(CONFIG_GCC_VERSION))
 PKG_VERSION:=$(firstword $(subst +, ,$(GCC_VERSION)))
 GCC_MAJOR_VERSION:=$(word 1,$(subst ., ,$(PKG_VERSION)))
-GCC_DIR:=$(PKG_NAME)-$(PKG_VERSION)
 
-PKG_SOURCE_URL:=@GNU/gcc/gcc-$(PKG_VERSION)
-PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
+ifeq ($(PKG_VERSION),17.0.0)
+  # GCC snapshots use <major>-<date> for the archive and source directory.
+  PKG_VERSION:=$(GCC_MAJOR_VERSION)-$(word 2,$(subst +, ,$(GCC_VERSION)))
+  PKG_SOURCE_URL:=https://gcc.gnu.org/pub/gcc/snapshots/$(PKG_VERSION) \
+	https://ftp.fu-berlin.de/unix/languages/gcc/snapshots/$(PKG_VERSION)
+  PKG_HASH:=ddd3acc4d057f18f60c41df0c89af6c3ce8dfc8176baeef478b8b79c061acf20
+else
+  PKG_SOURCE_URL:=@GNU/gcc/gcc-$(PKG_VERSION)
+endif
+
+GCC_DIR:=$(PKG_NAME)-$(PKG_VERSION)
+PKG_SOURCE:=$(GCC_DIR).tar.xz
 PKG_CPE_ID:=cpe:/a:gnu:gcc
 
 ifeq ($(PKG_VERSION),11.3.0)
@@ -48,6 +57,10 @@ endif
 
 ifeq ($(PKG_VERSION),15.2.0)
   PKG_HASH:=438fd996826b0c82485a29da03a72d71d6e3541a83ec702df4271f6fe025d24e
+endif
+
+ifeq ($(PKG_VERSION),16.2.0)
+  PKG_HASH:=e6738e29597f733270731aa90600f37ffdc045079dfc27ec7e8192cc81085c3e
 endif
 
 PATCH_DIR=../patches-$(GCC_MAJOR_VERSION).x

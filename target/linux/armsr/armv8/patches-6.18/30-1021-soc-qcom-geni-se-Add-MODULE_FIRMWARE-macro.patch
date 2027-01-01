@@ -13,28 +13,28 @@ Signed-off-by: Xilin Wu <sophon@radxa.com>
 
 --- a/drivers/i2c/busses/i2c-qcom-geni.c
 +++ b/drivers/i2c/busses/i2c-qcom-geni.c
-@@ -1116,3 +1116,4 @@
+@@ -1118,3 +1118,4 @@
  
  MODULE_DESCRIPTION("I2C Controller Driver for GENI based QUP cores");
  MODULE_LICENSE("GPL v2");
 +MODULE_FIRMWARE("qcom/qcm6490/qupv3fw.elf");
 --- a/drivers/soc/qcom/qcom-geni-se.c
 +++ b/drivers/soc/qcom/qcom-geni-se.c
-@@ -1451,3 +1451,4 @@
+@@ -1464,3 +1464,4 @@
  
  MODULE_DESCRIPTION("GENI Serial Engine Driver");
  MODULE_LICENSE("GPL v2");
 +MODULE_FIRMWARE("qcom/qcm6490/qupv3fw.elf");
 --- a/drivers/spi/spi-geni-qcom.c
 +++ b/drivers/spi/spi-geni-qcom.c
-@@ -1264,3 +1264,4 @@
+@@ -1251,3 +1251,4 @@
  
  MODULE_DESCRIPTION("SPI driver for GENI based QUP cores");
  MODULE_LICENSE("GPL v2");
 +MODULE_FIRMWARE("qcom/qcm6490/qupv3fw.elf");
 --- a/drivers/tty/serial/qcom_geni_serial.c
 +++ b/drivers/tty/serial/qcom_geni_serial.c
-@@ -1965,3 +1965,4 @@
+@@ -1973,3 +1973,4 @@
  
  MODULE_DESCRIPTION("Serial driver for GENI based QUP cores");
  MODULE_LICENSE("GPL v2");

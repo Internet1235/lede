@@ -44,7 +44,7 @@
  #endif /* _LINUX_U64_STATS_SYNC_H */
 --- a/include/linux/netdevice.h
 +++ b/include/linux/netdevice.h
-@@ -3306,6 +3306,8 @@
+@@ -3331,6 +3331,8 @@
  int call_netdevice_notifiers_info(unsigned long val,
  				  struct netdev_notifier_info *info);
  
@@ -132,7 +132,7 @@
   */
  
  struct net_device *__dev_get_by_index(struct net *net, int ifindex)
-@@ -1499,11 +1526,15 @@
+@@ -1500,11 +1527,15 @@
  
  	netdev_adjacent_rename_links(dev, oldname);
  

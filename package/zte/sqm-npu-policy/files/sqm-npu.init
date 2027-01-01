@@ -1,0 +1,68 @@
+#!/bin/sh /etc/rc.common
+# SPDX-License-Identifier: GPL-2.0-only
+
+START=55
+STOP=15
+USE_PROCD=1
+
+AUTORATE_ARGS="/var/run/sqm-npu-autorate.args"
+GUARD_FLAG="/var/run/sqm-npu-mac-guard.enable"
+HIST_FLAG="/var/run/sqm-npu-hist.flag"
+SHUTDOWN_FLAG="/var/run/sqm-npu.shutdown"
+CTL_ERR="/var/run/sqm-npu-ctl.err"
+APPLY_FAILED=""
+
+start_daemon_instances() {
+	if [ -s "$AUTORATE_ARGS" ]; then
+		procd_open_instance autorate
+		procd_set_param command /usr/sbin/sqm-npu-autorate
+		while IFS= read -r arg; do
+			procd_append_param command "$arg"
+		done < "$AUTORATE_ARGS"
+		procd_set_param respawn 3600 5 5
+		procd_close_instance
+	elif [ -f "$GUARD_FLAG" ] || [ -f "$HIST_FLAG" ]; then
+		procd_open_instance mac_guard
+		procd_set_param command /usr/sbin/sqm-npu-autorate --policy-guard
+		procd_set_param respawn 3600 5 5
+		procd_close_instance
+	fi
+}
+
+start_service() {
+	if [ "${SQM_NPU_SKIP_APPLY:-0}" != "1" ]; then
+		if ! SQM_NPU_FROM_INIT=1 /usr/sbin/sqm-npu-ctl start 2>"$CTL_ERR"; then
+			cat "$CTL_ERR" >&2
+			logger -t sqm-npu -p daemon.err \
+				"apply failed, SQM is off: $(tail -n 5 "$CTL_ERR" | tr '\n' ' ')"
+			rm -f "$CTL_ERR"
+			APPLY_FAILED=1
+			return 1
+		fi
+		if [ -s "$CTL_ERR" ]; then
+			cat "$CTL_ERR" >&2
+			logger -t sqm-npu -p daemon.warn < "$CTL_ERR"
+		fi
+		rm -f "$CTL_ERR"
+	fi
+	start_daemon_instances
+}
+
+# rc.common drops the result of start_service, this one it returns
+service_started() {
+	[ -z "$APPLY_FAILED" ]
+}
+
+# sqm-npu-ctl does not restart dnsmasq while this mark is fresh
+shutdown() {
+	touch "$SHUTDOWN_FLAG"
+	stop
+}
+
+service_stopped() {
+	SQM_NPU_FROM_INIT=1 /usr/sbin/sqm-npu-ctl stop
+}
+
+service_triggers() {
+	procd_add_reload_trigger "sqm-npu" "network" "firewall" "system"
+}

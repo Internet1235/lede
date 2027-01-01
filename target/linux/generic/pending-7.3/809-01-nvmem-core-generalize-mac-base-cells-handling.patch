@@ -39,7 +39,7 @@ Signed-off-by: coolsnowwolf <coolsnowwolf@gmail.com>
  #include <linux/init.h>
  #include <linux/kref.h>
  #include <linux/module.h>
-@@ -792,62 +789,6 @@
+@@ -799,62 +796,6 @@
  	return 0;
  }
  
@@ -102,7 +102,7 @@ Signed-off-by: coolsnowwolf <coolsnowwolf@gmail.com>
  int nvmem_add_cells_from_dt(struct nvmem_device *nvmem, struct device_node *np)
  {
  	struct device *dev = &nvmem->dev;
-@@ -886,24 +827,8 @@
+@@ -895,24 +836,8 @@
  		if (nvmem->fixup_dt_cell_info)
  			nvmem->fixup_dt_cell_info(nvmem, &info);
  
@@ -131,7 +131,7 @@ Signed-off-by: coolsnowwolf <coolsnowwolf@gmail.com>
  		kfree(info.name);
 --- a/drivers/nvmem/layouts.c
 +++ b/drivers/nvmem/layouts.c
-@@ -6,8 +6,11 @@
+@@ -6,8 +6,12 @@
   * Author: Miquel Raynal <miquel.raynal@bootlin.com
   */
  
@@ -139,11 +139,12 @@ Signed-off-by: coolsnowwolf <coolsnowwolf@gmail.com>
  #include <linux/device.h>
  #include <linux/dma-mapping.h>
 +#include <linux/etherdevice.h>
++#include <linux/hex.h>
 +#include <linux/if_ether.h>
  #include <linux/nvmem-consumer.h>
  #include <linux/nvmem-provider.h>
  #include <linux/of.h>
-@@ -21,6 +24,83 @@
+@@ -21,6 +25,83 @@
  #define to_nvmem_layout_device(_dev) \
  	container_of((_dev), struct nvmem_layout, dev)
  

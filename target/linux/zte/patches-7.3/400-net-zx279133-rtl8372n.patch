@@ -1,6 +1,8 @@
 Subject: [PATCH] net: zte: add the SR1010 RTL8372N switch driver
 
---- /dev/null
+Signed-off-by: coolsnowwolf <coolsnowwolf@gmail.com>
+
+--- a/Documentation/devicetree/bindings/net/dsa/zte,zx279133-rtl8372n.yaml
 +++ b/Documentation/devicetree/bindings/net/dsa/zte,zx279133-rtl8372n.yaml
 @@ -0,0 +1,93 @@
 +# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
@@ -104,7 +106,7 @@ Subject: [PATCH] net: zte: add the SR1010 RTL8372N switch driver
     sja1105
 +   zx279133-rtl8372n
     configuration
---- /dev/null
+--- a/Documentation/networking/dsa/zx279133-rtl8372n.rst
 +++ b/Documentation/networking/dsa/zx279133-rtl8372n.rst
 @@ -0,0 +1,50 @@
 +.. SPDX-License-Identifier: GPL-2.0-only
@@ -157,9 +159,9 @@ Subject: [PATCH] net: zte: add the SR1010 RTL8372N switch driver
 +Static FDB operations are supported for VLAN-unaware bridges.  Static FDB
 +offload for a nonzero customer VID is rejected because customer VLAN filtering
 +is performed after the private transport tag is removed.
---- /dev/null
+--- a/drivers/net/ethernet/zte/zx279133-rtl8372n.c
 +++ b/drivers/net/ethernet/zte/zx279133-rtl8372n.c
-@@ -0,0 +1,8460 @@
+@@ -0,0 +1,8465 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * ZTE ZX279133 / RTL8372N DSA switch driver.
@@ -869,6 +871,9 @@ Subject: [PATCH] net: zte: add the SR1010 RTL8372N switch driver
 +static void rtl8372n_hw_reset(struct device *dev,
 +			      struct zx279133_rtl8372n *priv)
 +{
++	if (!priv->reset_gpio)
++		return;
++
 +	rtl8372n_reset_assert(priv);
 +	msleep(RTL8372N_RESET_ASSERT_MS);
 +	gpiod_set_value_cansleep(priv->reset_gpio, 0);
@@ -8385,15 +8390,17 @@ Subject: [PATCH] net: zte: add the SR1010 RTL8372N switch driver
 +		goto err_parent_datapath_put;
 +	}
 +
-+	priv->reset_gpio = devm_gpiod_get(dev, "reset", GPIOD_OUT_HIGH);
++	priv->reset_gpio = devm_gpiod_get_optional(dev, "reset", GPIOD_OUT_HIGH);
 +	if (IS_ERR(priv->reset_gpio)) {
 +		ret = dev_err_probe(dev, PTR_ERR(priv->reset_gpio),
 +				    "failed to acquire RTL8372N reset GPIO\n");
 +		priv->reset_gpio = NULL;
 +		goto err_switch_put;
 +	}
-+	priv->switch_reset_asserted = true;
-+	rtl8372n_hw_reset(dev, priv);
++	if (priv->reset_gpio) {
++		priv->switch_reset_asserted = true;
++		rtl8372n_hw_reset(dev, priv);
++	}
 +
 +	priv->serdes = devm_of_phy_get(dev, parent_np, "lan-serdes");
 +	if (IS_ERR(priv->serdes)) {
