@@ -98,7 +98,7 @@
  #define PPPOE_HASH_BITS 4
  #define PPPOE_HASH_SIZE (1 << PPPOE_HASH_BITS)
  #define PPPOE_HASH_MASK	(PPPOE_HASH_SIZE - 1)
-@@ -1002,9 +1002,33 @@ static int pppoe_fill_forward_path(struc
+@@ -999,9 +999,33 @@ static int pppoe_fill_forward_path(struc
  	return 0;
  }
  
